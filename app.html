@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulator · Ayden Green</title>
+<link rel="stylesheet" href="style.css">
+</head><body id="top">
+<nav><a class="brand" href="index.html">Ayden Green<b>.</b></a>
+<div class="links"><a href="index.html">Home</a>
+<a href="resume.html">Résumé</a>
+<a href="scratch.html">Investing</a>
+<a aria-current="page" href="app.html">Simulator</a></div></nav>
+<main><style>
+body{background:#0d2034;color:#faf9f5}small,.brand b{color:#f4ca80}h1{font-size:clamp(44px,6vw,70px)}
+.panel{background:#152e46;padding:clamp(14px,3vw,30px);border-radius:12px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:18px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+strong{display:block;font:26px Georgia}
+button,input,select{font:inherit;padding:10px;border:1px solid #587088;border-radius:6px;background:#102339;color:white;cursor:pointer}
+button:hover{border-color:white}button:disabled{opacity:.55;cursor:default}
+select,input{display:block;width:100%;margin-bottom:12px}
+svg{width:100%;display:block;margin:16px 0}
+#note{color:#a3ebdb;min-height:3em}
+table{width:100%;text-align:right;font-size:15px}th,td{padding:8px 0;border-bottom:1px solid #365069}th:first-child,td:first-child{text-align:left}
+@media(max-width:800px){.grid{display:block}strong{font-size:22px}}
+</style>
+<div class="row"><h1>Beat the market</h1><button id="reset">Start over</button></div>
+<p>Trade with $100,000 over 20 days. Beat a simulated S&amp;P 500 benchmark. All prices and headlines are fictional. Restart to replay the same market.</p>
+<div class="grid"><div>
+<div class="panel">
+<div class="row"><div><small>Portfolio</small><strong id="value"></strong></div><div><small>Cash</small><strong id="cash"></strong></div><div><small id="day"></small><strong id="gain"></strong></div></div>
+<svg viewBox="0 0 540 170" role="img" aria-label="Portfolio and market value by trading day" id="graph"></svg>
+<div class="row"><span style="color:#f4ca80">━ Your portfolio</span><span style="color:#95e0ce" id="market"></span></div></div>
+<div class="panel"><small>Watchlist · USD</small><table><thead><tr><th>Stock</th><th>Price</th><th>Day</th><th>Owned</th></tr></thead><tbody id="stocks"></tbody></table></div>
+</div><div><div class="panel">
+<small>Order ticket</small><h3 id="headline"></h3>
+<label>Stock<select id="symbol"></select></label>
+<label>Shares<input id="qty" type="number" min="1" step="1" value="10"></label>
+<div class="row"><span id="cost"></span><button id="max">Max buy</button></div><br>
+<div class="row"><button class="btn" id="buy">Buy shares</button><button id="sell">Sell shares</button></div>
+<p id="note" role="status"></p>
+<button class="btn" style="width:100%" id="next">Next trading day →</button></div>
+<div class="panel"><small>Latest trades</small><div id="log"></div></div></div></div>
+<script>
+const el=id=>document.getElementById(id), fmt=x=>x.toLocaleString('en-US',{style:'currency',currency:'USD'}),pct=x=>(x>0?'+':'')+x.toFixed(2)+'%';
+const names=['AMD','NVDA','AAPL','COST','JPM'], stories=[
+['Cloud orders lift chipmakers',.012,.036],['Banks rally on earnings',.005,-.009],['Tech spending slows',-.012,-.028],['Shoppers return to stores',.008,-.003],['Broad selloff hits stocks',-.025,-.014],['Rate optimism lifts shares',.019,.007],['Device sales surprise',.003,.004]];
+let prices,owned,cash,day,series,bench,changes,historyLog,seed;
+const random=()=> (seed=seed*16807%2147483647)/2147483647;
+const total=()=>prices.reduce((a,p,i)=>a+p*owned[i],cash);
+el('symbol').innerHTML=names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');
+const stock=()=>Number(el('symbol').value);
+function quote(){
+ const q=el('qty').valueAsNumber;
+ el('cost').textContent=Number.isSafeInteger(q)&&q>0&&q<=1e8?fmt(q*prices[stock()]/100):'Enter whole shares';
+}
+function render(msg){
+ const value=total()/100, m=bench[day];
+ el('cash').textContent=fmt(cash/100);el('value').textContent=fmt(value);
+ el('gain').textContent=pct(value/1000-100);el('day').textContent='Day '+day+' / 20';
+ el('market').textContent='┄ Market '+pct(m/1000-100);
+ el('stocks').innerHTML=names.map((n,i)=>'<tr><td>'+n+'</td><td>'+fmt(prices[i]/100)+'</td><td>'+pct(changes[i])+'</td><td>'+owned[i]+'</td></tr>').join('');
+ let lo=Math.min(...series,...bench,99000),hi=Math.max(...series,...bench,101000);
+ function line(arr,color,dash){
+ let points=arr.map((v,i)=>[10+i*520/Math.max(1,day),155-140*(v-lo)/(hi-lo)]);
+ let [x,y]=points.at(-1);
+ return '<polyline stroke="'+color+'" stroke-width="3" fill="none" stroke-dasharray="'+dash+'" points="'+points.join(' ')+'"/><circle cx="'+x+'" cy="'+y+'" r="5" fill="'+color+'"/>';
+ }
+ el('graph').innerHTML=[15,50,85,120,155].map(y=>'<path d="M10 '+y+'h520" stroke="#365069"/>').join('')+line(bench,'#95e0ce','7 5')+line(series,'#f4ca80','none');
+ el('log').textContent=historyLog.slice(0,4).join(' · ')||'No orders yet.';
+ el('note').textContent=day===20?(value>m?'You won! ':value<m?'Market wins. ':'Tie. ')+'Final difference: '+fmt(value-m):msg;
+ for(let id of ['next','buy','sell','max'])el(id).disabled=day===20;
+ quote();
+}
+function reset(){
+ prices=[13000,15000,21000,87500,24500];cash=10000000;day=0;seed=561;
+ owned=names.map(()=>0);changes=owned.slice();series=[100000];bench=[100000];historyLog=[];
+ el('symbol').value='0';el('qty').value=10;el('headline').textContent='Opening bell';
+ render('Buy shares, then advance the day.');
+}
+function trade(dir){
+ let q=el('qty').valueAsNumber,i=stock(),bill=q*prices[i];
+ if(!Number.isSafeInteger(q)||q<1)return render('Enter a positive whole number.');
+ if(dir===1&&bill>cash)return render('Insufficient cash. Try Max buy.');
+ if(dir===-1&&q>owned[i])return render('You own '+owned[i]+' shares.');
+ cash-=dir*bill;owned[i]+=dir*q;
+ historyLog.unshift('Day '+day+(dir>0?' bought ':' sold ')+q+' '+names[i]+' at '+fmt(prices[i]/100));
+ render(historyLog[0]);
+}
+el('next').onclick=()=>{
+ let k=Math.floor(random()*stories.length),[title,r,tech]=stories[k];
+ el('headline').textContent=title;
+ prices=prices.map((p,i)=>{
+ let shock=i<2?tech:i===4&&k===1?.035:i===3&&k===3?.03:i===2&&k===6?.04:0;
+ let v=Math.round(p*(1+r+shock+(random()-.5)*.045));changes[i]=(v/p-1)*100;return v;
+ });
+ bench.push(bench[day]*(1+r));series.push(total()/100);day++;render('New prices are in. Review your positions.');
+};
+el('max').onclick=()=>{el('qty').value=Math.floor(cash/prices[stock()]);quote()};
+el('buy').onclick=()=>trade(1);el('sell').onclick=()=>trade(-1);
+el('qty').oninput=el('symbol').onchange=quote;el('reset').onclick=reset;reset();
+</script></main>
+<footer>Ayden Green · BYU<a href="#top">Back to top ↑</a></footer></body></html>
